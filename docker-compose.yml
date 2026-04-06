@@ -1,0 +1,58 @@
+version: "3.9"
+
+services:
+  # ── SQL Server ────────────────────────────────────────────────────────────
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: "OakWatch_Dev#2024"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "OakWatch_Dev#2024", "-Q", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ── ASP.NET Core API ──────────────────────────────────────────────────────
+  api:
+    build:
+      context: ./backend/OakWatch.Api
+      dockerfile: Dockerfile
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: "Server=db,1433;Database=OakWatch;User Id=sa;Password=OakWatch_Dev#2024;TrustServerCertificate=True;"
+      Jwt__Secret: "DEV_SECRET_REPLACE_IN_PRODUCTION_32CH"
+      Jwt__Issuer: "OakWatch"
+      Jwt__Audience: "OakWatchUsers"
+      Jwt__ExpiryHours: "8"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - watch_logs:/app/logs
+
+  # ── React Frontend (dev server) ───────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3000:5173"
+    environment:
+      VITE_API_URL: "http://localhost:5000/api"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+    depends_on:
+      - api
+
+volumes:
+  sqldata:
+  watch_logs:
